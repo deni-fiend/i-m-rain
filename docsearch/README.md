@@ -1,6 +1,6 @@
 # DocSearch
 
-轻量级Windows 本地 DOCX、PDF、XLSX 和 CSV 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。本机环境为 Python 3.13。重建环境时执行以下命令。
+轻量级Windows 本地 DOCX、PDF、XLSX 和 CSV 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。python环境为 Python 3.13。重建环境时执行以下命令。
 
 ```powershell
 py -3.13 -m venv .venv
@@ -15,6 +15,6 @@ Word 表格按已索引的单元格显示边框和列。选中文档后按 Ctrl+
 
 索引默认保存在 `%LOCALAPPDATA%\DocSearch\database\docsearch.db`。运行参数 `--db 路径` 可指定其他索引库。文件变更后可查看历史索引并手动重新索引。重新定位会核对 SHA256。
 
-数据库沿用设计文档第 6.3 节的版本 1 结构。PDF 空页保存占位块，DOCX 表格行保存表序、行序和按列排列的内容。行 JSON 使用按列顺序的数组，读取也兼容旧版对象。CSV 选项按文件保存在 app_settings，多行记录定位到第一条物理行。XLSX 默认首行为表头，CSV 默认探测；FileService.index 的 options 参数可指定 header、CSV encoding 和 delimiter。
+PDF 空页保存占位块，DOCX 表格行保存表序、行序和按列排列的内容。行 JSON 使用按列顺序的数组，读取也兼容旧版对象。CSV 选项按文件保存在 app_settings，多行记录定位到第一条物理行。XLSX 默认首行为表头，CSV 默认探测；FileService.index 的 options 参数可指定 header、CSV encoding 和 delimiter。
 
 检索入口提供中文分词全文搜索和文件列表。此项目实现 M5-A、M5-B 所需的导入与检索链路，后续里程碑中的分类、模糊查询和 OCR 尚未实施。
