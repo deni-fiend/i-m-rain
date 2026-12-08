@@ -4,7 +4,9 @@ from pathlib import Path
 from tkinter import ttk, filedialog
 from openpyxl.utils import get_column_letter
 from gui.word_table import WordTables
+from gui.excel_grid import ExcelGrid
 from gui import theme
+from parsers.readers import PAGE_FORMATS, SLIDE_FORMATS
 
 
 STATES = {"ready":"已就绪","loading":"正在加载…","empty":"没有可显示的内容",
@@ -63,9 +65,12 @@ class PreviewPanel(ttk.Frame):
                             background=theme.FIELD,foreground=theme.TEXT,borderwidth=0,
                             selectbackground=theme.SELECT,insertbackground=theme.CYAN)
         self.text.tag_configure("hit",background=theme.SELECT,foreground=theme.CYAN)
-        self.text.tag_configure("heading",font=("Microsoft YaHei UI",12,"bold"),foreground=theme.VIOLET)
+        self.text.tag_configure("heading",font=("Microsoft YaHei UI",12,"bold"),foreground=theme.CYAN)
+        self.text.tag_configure("slide_title",font=("Microsoft YaHei UI",14,"bold"),foreground=theme.CYAN)
         self.scroll = ttk.Scrollbar(self.content,command=self.text.yview)
         self.text.configure(yscrollcommand=self.scroll.set)
+        self.text.bind("<Button-3>",self.copy_text_menu)
+        self.copy_menu = tk.Menu(self,tearoff=False)
         self.hscroll = ttk.Scrollbar(self.content,orient="horizontal",command=self.text.xview)
         self.text.configure(xscrollcommand=self.hscroll.set)
         self.text.tag_configure("match",background=theme.VIOLET,foreground=theme.BASE)
@@ -75,6 +80,8 @@ class PreviewPanel(ttk.Frame):
         self.grid_view.tag_configure("hit",background=theme.SELECT,foreground=theme.CYAN)
         self.grid_view.bind("<<TreeviewSelect>>",self.row_selected)
         self.grid_view.bind("<ButtonRelease-1>",self.cell_selected)
+        self.grid_view.bind("<Button-3>",self.copy_csv_menu)
+        self.excel_grid = ExcelGrid(self.content,self.display_detail,self.copy_cells_menu)
         nav = ttk.Frame(self)
         nav.pack(fill="x",pady=4)
         self.prev = ttk.Button(nav,text="上一批",command=lambda:self.step(-1))
@@ -92,6 +99,49 @@ class PreviewPanel(ttk.Frame):
         self.state = state
         self.status.set(" · ".join(filter(None,(STATES[state],extra))))
 
+    def copy(self,value):
+        self.clipboard_clear()
+        self.clipboard_append(value)
+
+    def show_copy_menu(self,event,items):
+        menu = self.copy_menu
+        menu.delete(0,"end")
+        for label,value in items:
+            menu.add_command(label=label,command=lambda text=value:self.copy(text))
+        try:
+            menu.tk_popup(event.x_root,event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def copy_text_menu(self,event):
+        text = self.text.get("1.0","end-1c")
+        selected = self.text.tag_ranges("sel")
+        items = []
+        if selected:
+            items.append(("复制选中文本",self.text.get(*selected)))
+        if text:
+            items.append(("复制当前预览文本",text))
+        if items:
+            return self.show_copy_menu(event,items)
+
+    def copy_cells_menu(self,event,cell,row):
+        def value(item):
+            return "" if item is None else str(item)
+        items = [] if cell is None else [("复制单元格",value(cell))]
+        items.append(("复制整行","\t".join(value(item) for item in row)))
+        return self.show_copy_menu(event,items)
+
+    def copy_csv_menu(self,event):
+        if not self.page or self.grid_view.identify_region(event.x,event.y)!="cell":
+            return
+        iid = self.grid_view.identify_row(event.y)
+        column = int(self.grid_view.identify_column(event.x)[1:])-1
+        if iid:
+            values = self.page.items[int(iid)]["values"]
+            cell = values[column-1] if 0<column<=len(values) else None
+            return self.copy_cells_menu(event,cell,values)
+
     def clear(self):
         self.worker.invalidate("preview")
         self.worker.invalidate("detail")
@@ -108,6 +158,7 @@ class PreviewPanel(ttk.Frame):
         if str(self.outline_frame) in self.body.panes():
             self.body.forget(self.outline_frame)
         self.grid_frame.pack_forget()
+        self.excel_grid.pack_forget()
         self.grid_view.delete(*self.grid_view.get_children())
         self.replace_text("")
         self.set_status("idle")
@@ -137,7 +188,7 @@ class PreviewPanel(ttk.Frame):
                     page = self.service.locate_search_result(result)
                 elif sheets:
                     page = self.service.get_sheet_preview(file_id=fid,sheet_name=sheets[0]["sheet_name"])
-                elif f["kind"] in ("pdf","docx"):
+                elif f["kind"] in PAGE_FORMATS | {"docx"}:
                     page = self.service.get_document_page(fid)
             return f,sheets,headings,page
 
@@ -204,8 +255,8 @@ class PreviewPanel(ttk.Frame):
         if kind in ("xlsx","csv"):
             name = self.sheet.get()
             self.request(lambda:self.service.get_sheet_preview(file_id=fid,sheet_name=name,offset=offset))
-        elif kind == "pdf":
-            self.request(lambda:self.service.get_pdf_page(fid,offset+1))
+        elif kind in PAGE_FORMATS:
+            self.request(lambda:self.service.get_paged_document(fid,offset+1))
         elif kind == "docx":
             self.request(lambda:self.service.get_docx_blocks(fid,offset))
 
@@ -228,7 +279,7 @@ class PreviewPanel(ttk.Frame):
             self.error("请输入正整数")
             return
         fid = self.file["id"]
-        if self.file["kind"]=="pdf":
+        if self.file["kind"] in PAGE_FORMATS:
             self.navigate(number-1)
         elif self.file["kind"]=="docx":
             self.request(lambda:self.service.get_docx_section(fid,paragraph_no=number))
@@ -242,17 +293,25 @@ class PreviewPanel(ttk.Frame):
         self.scroll.pack_forget()
         self.hscroll.pack_forget()
         self.grid_frame.pack_forget()
+        self.excel_grid.pack_forget()
         self.replace_text("")
         if page.sheet_name:
             self.text.configure(wrap="word")
             self.sheet.set(page.sheet_name)
-            self.grid_frame.pack(fill="both",expand=True)
+            if self.file["kind"]=="xlsx":
+                self.excel_grid.pack(fill="both",expand=True)
+                self.excel_grid.draw(page)
+                matched = next((r for r in page.items if r["number"]==page.hit.get("row_number")),None)
+                if matched:
+                    self.display_detail(matched,page.hit.get("cell_address"))
+            else:
+                self.grid_frame.pack(fill="both",expand=True)
+                self.draw_grid(page)
             self.text.configure(height=5)
             self.text.pack(fill="x")
-            self.draw_grid(page)
         else:
             is_word = self.file["kind"]=="docx"
-            tables = WordTables(self.text,page.items) if is_word else None
+            tables = WordTables(self.text,page.items,self.copy_cells_menu) if is_word else None
             self.text.configure(wrap="none" if is_word else "word")
             if is_word:
                 self.hscroll.pack(side="bottom",fill="x")
@@ -272,6 +331,11 @@ class PreviewPanel(ttk.Frame):
                     continue
                 label = f'表 {loc["table_no"]} · 行 {loc.get("table_row","")}  ' if loc.get("table_no") else ""
                 content = block["text"][:max(30000,page.hit["find_end"] if match else 0)]
+                if block["kind"]=="slide" and loc.get("title"):
+                    self.text.insert("end",loc["title"]+"\n\n","slide_title")
+                    prefix = loc["title"]+"\n\n"
+                    if content.startswith(prefix):
+                        content = content[len(prefix):]
                 self.text.insert("end",label+(content or "（无文本）")+"\n\n",
                                  ("hit",) if hit else (block["kind"],))
                 if match:
@@ -283,7 +347,8 @@ class PreviewPanel(ttk.Frame):
                 self.text.see(target)
         pages = self.file.get("pages") or 0
         if page.page_no:
-            self.position.set(f"第 {page.page_no} / {pages or '?'} 页")
+            unit = "张幻灯片" if self.file["kind"] in SLIDE_FORMATS else "页"
+            self.position.set(f"第 {page.page_no} / {pages or '?'} {unit}")
         else:
             unit = "行" if page.sheet_name else "块"
             self.position.set(f"第 {page.offset+1}–{page.offset+len(page.items)} {unit}" if page.items else "")
@@ -360,7 +425,7 @@ class PreviewPanel(ttk.Frame):
     def open_original(self):
         if self.file:
             path = self.file["file_path"]
-            if Path(path).suffix.lower() not in {".pdf",".docx",".xlsx",".csv",".doc",".xls",".pptx",".odt",".ods"}:
+            if Path(path).suffix.lower() not in {".pdf",".docx",".xlsx",".csv",".doc",".xls",".ppt",".pptx",".odt",".ods"}:
                 self.error("此文件类型不支持从预览打开")
                 return
             try:

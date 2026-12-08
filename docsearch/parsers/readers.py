@@ -11,9 +11,11 @@ from docx import Document
 from docx.table import Table
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from parsers.slides import SLIDE_FORMATS, slide_blocks
 
 
-FORMATS = {"docx", "pdf", "xlsx", "csv"}
+PAGE_FORMATS = {"pdf"} | SLIDE_FORMATS
+FORMATS = {"docx", "xlsx", "csv"} | PAGE_FORMATS
 VERSION = "1.1"
 
 
@@ -64,6 +66,15 @@ def pdf_blocks(path, page_no=None):
                 yield "empty_page", "", {"page_no": index + 1}
             for block in blocks:
                 yield "text", block[4], dict(page_no=index + 1, block_no=block[5], bbox=list(block[:4]))
+
+
+def document_blocks(path, page_no=None):
+    kind = path.suffix.lower().lstrip(".")
+    if kind in SLIDE_FORMATS:
+        return slide_blocks(path, check_container, page_no)
+    if kind == "pdf":
+        return pdf_blocks(path, page_no)
+    return docx_blocks(path)
 
 
 def csv_options(path, overrides=None):

@@ -40,7 +40,7 @@ class FileService:
         ext = path.suffix.lower().lstrip(".")
         if ext not in readers.FORMATS:
             raise ValueError("不支持此格式，请打开原文件")
-        group = "document" if ext in ("docx", "pdf") else "spreadsheet"
+        group = "spreadsheet" if ext in ("xlsx", "csv") else "document"
         key = os.path.normcase(str(path))
         with self.store.connection(write=True) as db:
             size, mtime = signature(path)
@@ -56,7 +56,7 @@ class FileService:
                 db.execute(f"DELETE FROM {table} WHERE file_id=?", (fid,))
             add_hit(db, fid, "file", fid, path.name, "", {})
             if group == "document":
-                blocks = readers.docx_blocks(path) if ext == "docx" else readers.pdf_blocks(path)
+                blocks = readers.document_blocks(path)
                 with closing(blocks):
                     for no, (kind, text, loc) in enumerate(blocks, 1):
                         chunk = db.execute(

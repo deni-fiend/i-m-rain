@@ -6,8 +6,9 @@ from gui import theme
 
 
 class WordTables:
-    def __init__(self, text, blocks):
+    def __init__(self, text, blocks, copy_menu):
         self.text = text
+        self.copy_menu = copy_menu
         self.font = font.nametofont("TkDefaultFont", root=text)
         self.measure = lru_cache(maxsize=4096)(self.font.measure)
         self.widths = {}
@@ -68,7 +69,7 @@ class WordTables:
                     if a < b:
                         canvas.create_rectangle(x+5+self.font.measure(line[:a]),y,
                                                 x+5+self.font.measure(line[:b]),y+line_height,
-                                                fill="#704786",outline="")
+                                                fill=theme.VIOLET,outline="")
                 canvas.create_text(x+5,y,text=line,anchor="nw",font=self.font,
                                    fill=theme.CYAN if loc.get("table_row")==1 else theme.TEXT)
                 y += line_height
@@ -86,5 +87,13 @@ class WordTables:
             canvas.tag_lower(rect)
             x += width
         canvas.bind("<MouseWheel>", lambda event: self.text.yview_scroll(-int(event.delta/120)*3,"units"))
+        def context(event):
+            right = 0
+            for index,width in enumerate(widths):
+                right += width
+                if event.x < right:
+                    values = loc["columns"]
+                    return self.copy_menu(event,values[index] if index<len(values) else "",values)
+        canvas.bind("<Button-3>",context)
         self.text.window_create("end-1c",window=canvas)
         self.text.insert("end","\n")

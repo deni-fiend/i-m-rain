@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from parsers.readers import FORMATS
 
 
 def one(db, sql, args):
@@ -21,7 +22,7 @@ class PreviewRepository:
             f["state"] = "stale" if changed else "ready"
         except FileNotFoundError:
             f.update(state="missing", signature=None)
-        if f["kind"] not in {"docx","xlsx","csv","pdf"}:
+        if f["kind"] not in FORMATS:
             f["state"] = "unsupported"
         settings = db.execute("SELECT value FROM app_settings WHERE key=?", (f"import:{fid}",)).fetchone()
         f["options"] = json.loads(settings[0]) if settings else {}

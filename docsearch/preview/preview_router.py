@@ -20,7 +20,7 @@ class PreviewRouter:
                 for n, cells in islice(rows,offset,offset+limit+1):
                     result.items.append(dict(number=n,values=[c["value"] for c in cells],cells=cells))
         else:
-            blocks = readers.pdf_blocks(path,page) if f["kind"] == "pdf" else readers.docx_blocks(path)
+            blocks = readers.document_blocks(path,page)
             with closing(blocks):
                 for kind,text,loc in (blocks if page else islice(blocks,offset,offset+limit+1)):
                     result.items.append(dict(kind=kind,text=text,locator=loc))

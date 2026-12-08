@@ -1,4 +1,5 @@
 from threading import Event
+from types import SimpleNamespace
 import time
 import tkinter as tk
 
@@ -7,6 +8,7 @@ from database.store import Store
 from docx import Document
 import pymupdf
 from openpyxl import Workbook
+from pptx import Presentation
 
 
 def wait(root,condition):
@@ -99,8 +101,13 @@ def test_real_tk_navigation(tmp_path):
         panel.sheet.set("公式")
         panel.sheet.event_generate("<<ComboboxSelected>>")
         wait(root,lambda:panel.page.sheet_name=="公式")
-        panel.grid_view.selection_set("0")
+        excel = panel.excel_grid
+        event = SimpleNamespace(x=55,y=55)
+        excel.pick(event,panel.display_detail)
         wait(root,lambda:"无缓存值" in panel.text.get("1.0","end"))
+        copied = []
+        excel.pick(event,lambda _,cell,row:copied.append((cell,row)),menu=True)
+        assert copied==[("=2+3",["=2+3"])]
         with x.open("ab") as stream:
             stream.write(b" ")
         panel.select(dict(file_id=xid,entity_type="file"))
@@ -112,9 +119,24 @@ def test_real_tk_navigation(tmp_path):
         panel.select(dict(file_id=-1,entity_type="file"))
         wait(root,lambda:panel.state=="error")
         with app.files.store.connection(write=True) as db:
-            db.execute("UPDATE files SET file_ext='pptx' WHERE id=?",(xid,))
+            db.execute("UPDATE files SET file_ext='odp' WHERE id=?",(xid,))
         panel.select(dict(file_id=xid,entity_type="file"))
         wait(root,lambda:panel.state=="unsupported")
+        deck = Presentation()
+        deck.slides.add_slide(deck.slide_layouts[5]).shapes.title.text = "Slide news"
+        deck.slides.add_slide(deck.slide_layouts[5]).shapes.title.text = "Next slide"
+        slides = tmp_path/"slide.pptx"
+        deck.save(slides)
+        sid = app.files.index(slides)
+        panel.select(dict(file_id=sid,entity_type="file"))
+        wait(root,lambda:"Slide news" in panel.text.get("1.0","end"))
+        panel.step(1)
+        wait(root,lambda:"Next slide" in panel.text.get("1.0","end"))
+        panel.text.tag_add("sel","1.0","1.4")
+        menu_items = []
+        panel.show_copy_menu = lambda _,items:menu_items.extend(items)
+        panel.copy_text_menu(None)
+        assert menu_items[0]==("复制选中文本","Next")
         assert not errors
     finally:
         release.set()

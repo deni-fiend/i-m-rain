@@ -37,6 +37,9 @@ class PreviewPage:
     source: str = "database"
     columns: list[str] = field(default_factory=list)
     sheet_name: str = ""
+    cell_styles: dict = field(default_factory=dict)
+    sheet_layout: tuple = field(default_factory=lambda:([],{},[]))
+    header_row: int | None = None
     page_no: int | None = None
     hit: PreviewLocator = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)

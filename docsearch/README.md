@@ -2,7 +2,7 @@
 
 Windows 桌面版可直接运行 `dist\DocSearch.exe`。EXE 和 PyCharm 启动方式共用默认索引库。重新打包时，在项目虚拟环境安装 PyInstaller 后执行 `python -m PyInstaller DocSearch.spec`。
 
-Windows 本地 DOCX、PDF、XLSX 和 CSV 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。本机环境为 Python 3.13。重建环境时执行以下命令。
+Windows 本地 DOCX、PDF、XLSX、CSV、PPT 和 PPTX 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。本机环境为 Python 3.13。重建环境时执行以下命令。
 
 ```powershell
 py -3.13 -m venv .venv
@@ -13,7 +13,11 @@ py -3.13 -m venv .venv
 
 点击「导入文件」，选择文件后等待索引完成。输入关键词并回车，选中结果查看命中位置。清空查询或点击「所有文件」可浏览文件。Word 目录跳转到标题，PDF 按原始页码翻页，表格每批显示 100 行。跳转框分别接受段落序号、页码或原始行号。网格最多展示前 64 列，选择行可查看完整字段。复杂排版可用「打开原文件」查看。
 
-Word 表格按已索引的单元格显示边框和列。选中文档后按 Ctrl+F，可在整份已索引的正文、标题和表格中查找文字。Enter 跳到下一处，Shift+Enter 跳到上一处，到达文档边界后循环查找。
+Word 表格按已索引的单元格显示边框和列。选中文档后按 Ctrl+F，可在整份已索引的正文、标题和表格中查找文字。Enter 跳到下一处，Shift+Enter 跳到上一处，到达文档边界后循环查找。右键可复制选中文本或当前预览的文本。表格上右键可复制单元格或整行。
+
+演示文稿预览按幻灯片显示可提取的标题、正文和表格文字，全文检索可跳到命中的幻灯片。旧版 PPT 需要本机安装 Microsoft PowerPoint，后台将文件只读转换到临时目录。需要查看图片、动画和精确排版时，点击「打开原文件」。
+
+XLSX 源文件可用且与索引一致时，预览显示静态字体、颜色、填充、边框、对齐、行高列宽、可见范围内的合并单元格及常用数字格式。条件格式、图表、复杂自定义数字格式和打印布局需要在 Excel 中查看。
 
 索引默认保存在 `%LOCALAPPDATA%\DocSearch\database\docsearch.db`。运行参数 `--db 路径` 可指定其他索引库。文件变更后可查看历史索引并手动重新索引。重新定位会核对 SHA256。
 

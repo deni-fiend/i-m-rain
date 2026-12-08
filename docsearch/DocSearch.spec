@@ -7,6 +7,7 @@ binaries = []
 hiddenimports = []
 datas += collect_data_files('jieba')
 datas += collect_data_files('docx')
+datas += collect_data_files('pptx')
 tmp_ret = collect_all('pymupdf')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 

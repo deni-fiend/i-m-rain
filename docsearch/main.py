@@ -10,7 +10,7 @@ from application.preview_service import PreviewService
 from database.store import Store
 from gui.preview_panel import PreviewPanel, tree_with_scroll
 from gui.worker import Worker
-from gui.theme import apply_theme
+from gui.theme import add_masthead, apply_theme
 
 
 class App:
@@ -29,11 +29,12 @@ class App:
         self.offset = 0
         self.query = tk.StringVar()
         self.message = tk.StringVar()
+        add_masthead(root)
         bar = ttk.Frame(root,padding=8)
         bar.pack(fill="x")
-        ttk.Label(bar,text="DocSearch",style="Brand.TLabel").pack(side="left",padx=(5,16))
         self.import_button = ttk.Button(bar,text="导入文件",command=self.import_files)
         self.import_button.pack(side="left",padx=4)
+        ttk.Label(bar,text="全文检索").pack(side="left",padx=(10,3))
         entry = ttk.Entry(bar,textvariable=self.query)
         entry.pack(side="left",fill="x",expand=True,padx=4)
         entry.bind("<Return>",lambda _:self.refresh())
@@ -41,8 +42,9 @@ class App:
         ttk.Button(bar,text="所有文件",command=self.all_files).pack(side="left")
         body = ttk.Panedwindow(root,orient="horizontal")
         body.pack(fill="both",expand=True)
-        left = ttk.Frame(body,padding=5)
+        left = ttk.Frame(body,padding=10)
         body.add(left,weight=1)
+        ttk.Label(left,text="文件库",style="Library.TLabel").pack(anchor="w",pady=(0,5))
         frame,self.results = tree_with_scroll(left,columns=("file","match"),show="headings",selectmode="browse")
         for col,title,width in (("file","文件",130),("match","命中片段",140)):
             self.results.heading(col,text=title)
@@ -129,7 +131,7 @@ class App:
     def import_files(self):
         if not self.busy:
             paths = filedialog.askopenfilenames(title="导入文档",filetypes=[
-                ("支持的文档","*.docx *.pdf *.xlsx *.csv"),("全部文件","*.*")])
+                ("支持的文档","*.docx *.pdf *.xlsx *.csv *.ppt *.pptx"),("全部文件","*.*")])
             if paths:
                 def import_batch():
                     ids, errors = [], []

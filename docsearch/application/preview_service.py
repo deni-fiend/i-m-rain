@@ -1,4 +1,5 @@
 from pathlib import Path
+from zipfile import BadZipFile
 import json
 import re
 
@@ -6,6 +7,7 @@ import pymupdf
 
 from database.preview_repository import PreviewRepository, one
 from parsers import readers
+from parsers.excel_style import read_styles, sheet_layout
 from preview.locator_resolver import LocatorResolver
 from preview.models import PreviewPage
 from preview.preview_cache import PreviewCache
@@ -28,6 +30,10 @@ class PreviewService:
             if f["kind"] == "pdf" and not f["pages"] and f["signature"]:
                 with pymupdf.open(f["file_path"]) as doc:
                     f["pages"] = len(doc)
+            if f["kind"] in readers.SLIDE_FORMATS and not f["pages"] and f["signature"]:
+                from contextlib import closing
+                with closing(readers.document_blocks(Path(f["file_path"]), 1)) as slides:
+                    f["pages"] = next(slides)[2]["total_pages"]
             return f
 
     def get_headings(self, file_id):
@@ -65,6 +71,7 @@ class PreviewService:
                     rec = db.execute("SELECT * FROM spreadsheet_sheets WHERE file_id=? AND sheet_name=?", (fid,sheet)).fetchone()
                     if rec:
                         result.columns,result.items = self.repo.rows(db,rec,offset,limit+1)
+                        result.header_row = rec["header_row"]
                         available = True
                 else:
                     result.items = self.repo.blocks(db,fid,offset,limit+1,page)
@@ -88,6 +95,29 @@ class PreviewService:
             result.items = result.items[:limit]
         if page and any(b["kind"] == "empty_page" for b in result.items):
             result.warnings.append("此页没有可提取文本，可能是扫描页")
+        if sheet is not None and f["kind"] == "xlsx" and f["state"] == "ready":
+            numbers = {row["number"] for row in result.items}
+            if result.header_row:
+                numbers.add(result.header_row)
+            # Read the header separately so a deep page does not request earlier rows twice.
+            width = min(64,max([len(result.columns), *(len(row["values"]) for row in result.items)]))
+            try:
+                path = Path(f["file_path"])
+                header = result.header_row
+                body = numbers - {header}
+                result.cell_styles = read_styles(path,sheet,body,width)
+                if header:
+                    result.cell_styles.update(read_styles(path,sheet,{header},width))
+                widths,heights,merges = sheet_layout(path,sheet,f["signature"])
+                result.sheet_layout = (widths,{n:heights[n] for n in numbers if n in heights},
+                    [m for m in merges if m[0]<=width and any(m[1]<=n<=m[3] for n in numbers)])
+                stat = path.stat()
+                if f["signature"] != (stat.st_mtime_ns,stat.st_size):
+                    result.cell_styles.clear()
+                    result.sheet_layout = ([],{},[])
+                    result.warnings.append("源文件读取期间发生变化，已显示索引值")
+            except (OSError, KeyError, ValueError, BadZipFile):
+                result.warnings.append("暂时无法读取原表样式，已显示索引值")
         self.cache.put(key,result)
         return result
 
@@ -96,12 +126,15 @@ class PreviewService:
 
     def get_document_page(self,file_id,page=1,page_size=100,*,refresh=False):
         f = self.get_file_overview(file_id)
-        if f["kind"] == "pdf":
-            return self.get_pdf_page(file_id,page,refresh=refresh)
+        if f["kind"] in readers.PAGE_FORMATS:
+            return self.get_paged_document(file_id,page,refresh=refresh)
         return self._page(file_id,(page-1)*page_size,page_size,refresh=refresh,expected={"docx"})
 
     def get_pdf_page(self,file_id,page_no,*,refresh=False):
         return self._page(file_id,page=page_no,refresh=refresh,expected={"pdf"})
+
+    def get_paged_document(self,file_id,page_no,*,refresh=False):
+        return self._page(file_id,page=page_no,refresh=refresh,expected=readers.PAGE_FORMATS)
 
     def get_docx_section(self,file_id,chunk_id=None,paragraph_no=None):
         if chunk_id is None and paragraph_no is None:
@@ -177,8 +210,8 @@ class PreviewService:
         offset = max(0,loc.get("offset",0)-context)
         if loc.get("sheet_name"):
             page = self.get_sheet_preview(file_id=fid,sheet_name=loc["sheet_name"],offset=offset,limit=2*context+1)
-        elif f["kind"] == "pdf":
-            page = self.get_pdf_page(fid,loc["page_no"])
+        elif f["kind"] in readers.PAGE_FORMATS:
+            page = self.get_paged_document(fid,loc["page_no"])
         else:
             if default_context and loc.get("table_row"):
                 offset = max(0,loc["offset"]-min(98,loc["table_row"]))
