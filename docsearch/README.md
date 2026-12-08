@@ -1,8 +1,6 @@
 # DocSearch
 
-Windows 桌面版可直接运行 `dist\DocSearch.exe`。EXE 和 PyCharm 启动方式共用默认索引库。重新打包时，在项目虚拟环境安装 PyInstaller 后执行 `python -m PyInstaller DocSearch.spec`。
-
-Windows 本地 DOCX、PDF、XLSX 和 CSV 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。本机环境为 Python 3.13。重建环境时执行以下命令。
+轻量级Windows 本地 DOCX、PDF、XLSX 和 CSV 搜索与只读预览。用 PyCharm 打开本目录，使用项目下的 `.venv\Scripts\python.exe` 运行 `main.py`。本机环境为 Python 3.13。重建环境时执行以下命令。
 
 ```powershell
 py -3.13 -m venv .venv
